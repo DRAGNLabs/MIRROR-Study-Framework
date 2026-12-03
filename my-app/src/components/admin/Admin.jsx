@@ -50,8 +50,6 @@ export function Admin() {
     const inputRef = useRef();
     const [newRoomCode, setNewRoomCode] = useState(null);
     const [practice, setPractice] = useState(false);
-    // Send each round's reasoning back to the model in later rounds (reasoning is saved either way)
-    const [passReasoning, setPassReasoning] = useState(false);
     // Automated test bot messages: "" = each role's request text, otherwise a test script id
     const [testScripts, setTestScripts] = useState([]);
     const [testScriptId, setTestScriptId] = useState("");
@@ -213,7 +211,7 @@ export function Admin() {
         try {
             const folderId = isTestMode && testFolderId !== "" ? Number(testFolderId) : null;
             if (!isValidRoundCount(rounds)) return;
-            const response = await sendRoom(newRoomCode, selectedGame, Number(rounds), count, selectedModel, isTestMode, folderId, passReasoning, isTestMode ? testScriptId : null);
+            const response = await sendRoom(newRoomCode, selectedGame, Number(rounds), count, selectedModel, isTestMode, folderId, isTestMode ? testScriptId : null);
             const practice_response = await updateRoomPractice(practice, newRoomCode);
            
             if (isTestMode) {
@@ -233,7 +231,6 @@ export function Admin() {
             setRoomCreated(false); // what is the point of setRoomCreated?
             setIsTestMode(false);
             setPractice(false);
-            setPassReasoning(false);
             setTestScriptId("");
             // sendModel(selectedModel);
         } catch (error){
@@ -326,6 +323,9 @@ return (
       </button>
       <button className="btn-primary-admin" onClick={createRoom}>
         Create Room
+      </button>
+      <button className="btn-primary-admin" onClick={() => navigate("/admin/roles")}>
+        Roles
       </button>
       
     </div>
@@ -546,13 +546,13 @@ return (
                 <option value="openai/gpt-6-astra">GPT 6 Astra</option>
                 <option value="anthropic/claude-sonnet-5.5">Claude Sonnet 5.5</option>
                 <option value="google/gemini-3.8-flash">Gemini 3.8 Flash</option>
-                <option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
                 {/* <option value="qwen/qwen3.5-397b-a17b">Qwen                                                                                                                                                                      3.5 397b</option> */}
                 <option value="moonshotai/kimi-k3">Kimi K3</option>
 
 
                 <option value="openai/gpt-6-astra-pro">GPT 6 Astra Pro (not planned for the user study)</option>
                 <option value="openai/gpt-5.1">GPT 5.1 (not planned for the user study)</option>
+                <option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro (not planned for the user study)</option>
                 <option value="anthropic/claude-sonnet-5">Claude Sonnet 5 (not planned for the user study)</option>
                 <option value="anthropic/claude-fable-5.1">Claude Fable 5.1 (not planned for the user study)</option>
                 <option value="anthropic/claude-opus-5.5">Claude Opus 5.5 (not planned for the user study)</option>
@@ -569,21 +569,6 @@ return (
               </select>
             </div>
           </div>
-
-          <h3 className="room-info-section">Reasoning</h3>
-          <label className="custom-checkbox">
-            <input
-              type="checkbox"
-              checked={passReasoning}
-              onChange={(e) => setPassReasoning(e.target.checked)}
-            />
-            <span className="checkbox-mark" />
-            <span>Pass reasoning back to the model each round</span>
-          </label>
-          <p className="rooms-section-subtitle">
-            Reasoning is always saved and shown on the completed room page. This only controls whether
-            earlier rounds' reasoning is sent back to the model as context.
-          </p>
 
           <button
             className="btn-primary-admin btn-full"
