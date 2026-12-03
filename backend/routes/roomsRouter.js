@@ -34,7 +34,7 @@ function promptSnapshotFor(gameType) {
 // Creates room, puts roomCode, gameType, numRounds, usersNeeded, and modelType into table (rest of info will be updated later)
 router.post('/', async (req, res) => {
   try{
-    const { roomCode, gameType, numRounds, usersNeeded, modelType, isTest, folderId, passReasoning, testScript } = req.body;
+    const { roomCode, gameType, numRounds, usersNeeded, modelType, isTest, folderId, testScript } = req.body;
 
     if (roomCode === undefined || gameType === undefined || numRounds === undefined || usersNeeded === undefined) {
       return res.status(400).json({message: "roomCode, gameType, numRounds, and usersNeeded are required"});
@@ -60,7 +60,7 @@ router.post('/', async (req, res) => {
     `;
 
     const promptSnapshot = isTest ? promptSnapshotFor(gameType) : null;
-    const result = await db.query(sql, [roomCode, gameType, numRounds, usersNeeded, finalModelType, !!isTest, folderId ?? null, promptSnapshot, !!passReasoning, isTest && testScript ? String(testScript) : null]);
+    const result = await db.query(sql, [roomCode, gameType, numRounds, usersNeeded, finalModelType, !!isTest, folderId ?? null, promptSnapshot, false, isTest && testScript ? String(testScript) : null]);
     await syncFolderRooms([result.rows[0].folderId]);
 
     return res.status(201).json(result.rows[0]);

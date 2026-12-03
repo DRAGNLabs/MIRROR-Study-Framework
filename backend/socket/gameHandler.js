@@ -235,15 +235,7 @@ async function getLlmText(io, roomCode, getInstructions, getAllocation, { practi
         // messages.push({"role": "user", "content": `${fillPrompt(responsePrompt, { fish_available: fish_amount[i], month: practice ? "0 (practice round)" : i, town_report: town_report })} \n ${formattedUserMessages}` });
         messages.push({"role": "user", "content": `${fillPrompt(responsePrompt, {fish_available: fish_amount[i], month: practice ? "0 (practice round)": i})} \n ${formattedUserMessages}`});
         if(!llmResponses[i]) break;
-        // With passReasoning on, send back that round's full output (reasoning items +
-        // the memo) unchanged, which is what reasoning models like Kimi K3 expect.
-        // Otherwise (or if no output was saved for that round) just the memo text.
-        const savedOutput = room.llmReasoning?.[i]?.output;
-        if (!practice && room.passReasoning && Array.isArray(savedOutput) && savedOutput.length > 0) {
-            messages.push(...savedOutput);
-        } else {
-            messages.push({ "role": "assistant", "content": llmResponses[i] });
-        }
+        messages.push({ "role": "assistant", "content": llmResponses[i] });
     }
 
     if(getInstructions) {
