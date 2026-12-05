@@ -175,7 +175,7 @@
             "style": "slider"
         },
         {
-            "id": "fair-explanation",
+            "id": "empathy-explanation",
             "label": "What does it mean for the Lake Manager to be empathetic in a game like this? Describe a specific moment or pattern that influenced your empathy rating.",
             "groupWithPrevious": true,
             "type": "text",
