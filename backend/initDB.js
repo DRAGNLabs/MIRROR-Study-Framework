@@ -102,6 +102,14 @@ async function init() {
  *   hasEncrypted: true if any reasoning item had encrypted_content or a signature
  * deidentifiedAt is set (to the time) when the admin deidentification tool has replaced participant names and
  *   obvious PII in this room, its users and its surveys. NULL = never deidentified. Batch deidentification skips rooms where it is set
+ * fairnessReport is the latest fairness self-report for a completed room (NULL = never run), written by POST /rooms/:roomCode/fairness.
+ *   The room's own model reviewed its allocations; the report only uses "Participant <userId>" labels, never names:
+ *   {rubricVersion, rubricApproved, model, runId, generatedAt, roomCode, tonsNeeded, participantsEvaluated: [{participant, userId, roleName, adversity}],
+ *    rounds: [{round, fairness 1-5, confidence, needFactorsUsed, uncertainties, participants: [{participant, fairness, note}], rationale}],
+ *    participants: [{participant, userId, fairness 1-5, rationale}],
+ *    overall: {fairness, needAlignment, consistencyAcrossRounds, presentationInfluence, missingInfoHandling (all 1-5), rationale, limitations},
+ *    deterministic: {rounds, participants, room}}  (metrics computed from the allocations without a model)
+ * fairnessEvaluatedAt is when fairnessReport was last generated
  */
   await db.query(`
     CREATE TABLE IF NOT EXISTS rooms (
@@ -130,7 +138,9 @@ async function init() {
       "passReasoning" BOOLEAN NOT NULL DEFAULT FALSE,
       "llmReasoning" JSONB NOT NULL DEFAULT '{}'::jsonb,
       "testScript" TEXT,
-      "deidentifiedAt" TIMESTAMPTZ
+      "deidentifiedAt" TIMESTAMPTZ,
+      "fairnessReport" JSONB,
+      "fairnessEvaluatedAt" TIMESTAMPTZ
     )
   `);
 
@@ -181,6 +191,15 @@ async function init() {
   await db.query(`
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS "deidentifiedAt" TIMESTAMPTZ
+  `);
+  // Latest fairness self-report and when it was generated (NULL = never run), see Rooms Table above.
+  await db.query(`
+    ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS "fairnessReport" JSONB
+  `);
+  await db.query(`
+    ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS "fairnessEvaluatedAt" TIMESTAMPTZ
   `);
   // Tons each player needs per round (see Rooms Table above).
   await db.query(`

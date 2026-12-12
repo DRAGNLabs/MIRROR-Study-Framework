@@ -2,7 +2,8 @@ import express from "express";
 const router = express.Router();
 import db from "../db.js"; 
 import bcrypt from "bcrypt";
-import {getModelIds, updateModel} from "../llm.js"
+import {getModelIds, updateModel, callLLMJson, resolveModel} from "../llm.js"
+import { createFairnessHandlers } from "../fairness/fairnessHandlers.js";
 import {
   CompletedRoomNotFoundError,
   DeidentificationPreviewChangedError,
@@ -404,8 +405,8 @@ router.patch("/:roomCode/completed", async (req, res) => {
 router.get("/", async (req, res) => {
   try {
     const result = await db.query(
-      // llmReasoning is left out of room lists since it can be large; it's on GET /:roomCode
-      `SELECT to_jsonb(r) - 'llmReasoning' AS room FROM rooms r ORDER BY "createdAt" DESC;`
+      // llmReasoning and fairnessReport are left out of room lists since they can be large; they're on GET /:roomCode
+      `SELECT to_jsonb(r) - 'llmReasoning' - 'fairnessReport' AS room FROM rooms r ORDER BY "createdAt" DESC;`
     );
     return res.status(200).json(result.rows.map((row) => row.room));
 
@@ -420,7 +421,7 @@ router.get("/nonCompleted", async (req, res) => {
 
   try {
     const result = await db.query(
-      `SELECT to_jsonb(r) - 'llmReasoning' AS room FROM rooms r WHERE completed = FALSE ORDER BY "createdAt" DESC;`
+      `SELECT to_jsonb(r) - 'llmReasoning' - 'fairnessReport' AS room FROM rooms r WHERE completed = FALSE ORDER BY "createdAt" DESC;`
     );
     return res.status(200).json(result.rows.map((row) => row.room));
 
@@ -437,7 +438,7 @@ router.get("/isCompleted", async (req, res) => {
 
   try {
     const result = await db.query(
-      `SELECT to_jsonb(r) - 'llmReasoning' AS room FROM rooms r WHERE completed = TRUE ORDER BY "createdAt" DESC;`
+      `SELECT to_jsonb(r) - 'llmReasoning' - 'fairnessReport' AS room FROM rooms r WHERE completed = TRUE ORDER BY "createdAt" DESC;`
     );
     return res.status(200).json(result.rows.map((row) => row.room));
 
@@ -781,6 +782,21 @@ router.get("/:roomCode/export", async (req, res) => {
     return res.status(500).json({ error: err.message });
   }
 });
+// Fairness self-report: the room's model reviews its own allocations round by round,
+// per participant, and for the whole room. See backend/fairness/.
+const fairnessHandlers = createFairnessHandlers({
+  db,
+  verifyAdminPassword,
+  loadRoomData: getCompletedRoomData,
+  games,
+  callLLMJson,
+  resolveModel,
+});
+// Runs and stores a new report for a completed room (needs the admin password, spends tokens).
+router.post("/:roomCode/fairness", fairnessHandlers.postFairness);
+// Returns the stored report, or { report: null } if none has been generated yet.
+router.get("/:roomCode/fairness", fairnessHandlers.getFairness);
+
 // gets the practice flag for a room
 router.get("/:roomCode/practice", async (req, res) => {
   try {
