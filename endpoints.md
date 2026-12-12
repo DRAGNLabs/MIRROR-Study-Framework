@@ -5,7 +5,7 @@
 ## Users
 | Method | Path | Description | Body |
 | ------ | ---- | ----------- | ---- |
-| POST | /api/users/ | Creates and logins a user to the game | { userName, roomCode } |
+| POST | /api/users/ | Creates and logins a user to the game. Returns 409 if someone in the room already has the same name (ignoring upper/lower case and spaces at the ends) | { userName, roomCode } |
 | PATCH | /api/users/:userId/role | Updates role for user once game starts | { role } |
 | GET | /api/users/:userId/getRole | Gets user role with specific userId | None | 
 | GET | /api/users/:userId | Gets user with specific userId | None |

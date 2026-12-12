@@ -237,7 +237,8 @@ async function init() {
   console.log("✅ Tables checked/created");
 };
 
-init().catch((err) => {
+// Resolves once the tables are ready (the database tests wait on this).
+export const dbReady = init().catch((err) => {
   console.error("initDB error:", err);
   process.exit(1);
 })

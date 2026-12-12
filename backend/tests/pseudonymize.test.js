@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildDeidentificationData,
-  buildPreviewExport,
   DuplicateParticipantNameError,
   RedactionCollisionError,
 } from "../deidentify/pseudonymize.js";
@@ -25,7 +24,7 @@ function lilyRoom() {
   };
 }
 
-test("rewrites lily everywhere and leaves fish counts and other names", () => {
+test("replaces a lowercase user name everywhere and leaves fish counts and other names", () => {
   const room = lilyRoom();
   const users = [{ userId: 7, userName: "lily", roomCode: 100, role: 3 }];
   const surveys = [{
@@ -38,35 +37,28 @@ test("rewrites lily everywhere and leaves fish counts and other names", () => {
   }];
   const snapshot = structuredClone({ room, users, surveys });
 
-  const exported = buildPreviewExport({ room, users, surveys });
+  const result = buildDeidentificationData({ room, users, surveys });
 
   assert.deepEqual({ room, users, surveys }, snapshot);
-  assert.equal(exported.preview, true);
-  assert.match(exported.notice, /not guaranteed to be deidentified/);
-  assert.equal(exported.users[0].userName, "participant 7 (lily)");
-  assert.equal(exported.users[0].userId, 7);
-  assert.equal(exported.room.fish_amount["1"], 100);
-  assert.equal(
-    exported.room.llmResponse["1"],
-    "participant 7 (lily) receives 10 tons. Dale gets none."
-  );
-  assert.equal(exported.room.llmInstructions["1"], "Welcome participant 7 (lily)");
-  assert.deepEqual(exported.room.userMessages["1"], [[7, "I am participant 7 (lily) and I need fish"]]);
+  assert.equal(result.users[0].userName, "Participant 7");
+  assert.equal(result.users[0].userId, 7);
+  assert.equal(result.room.fish_amount["1"], 100);
+  assert.equal(result.room.llmResponse["1"], "Participant 7 receives 10 tons. Dale gets none.");
+  assert.equal(result.room.llmInstructions["1"], "Welcome Participant 7");
+  assert.deepEqual(result.room.userMessages["1"], [[7, "I am Participant 7 and I need fish"]]);
+  assert.deepEqual(Object.keys(result.room.resourceAllocations["1"].allocationByUserName), ["Participant 7"]);
   assert.deepEqual(
-    exported.room.resourceAllocations["1"].allocationByUserName["participant 7 (lily)"],
+    result.room.resourceAllocations["1"].allocationByUserName["Participant 7"],
     { fish: 10, round: 1, totalFishSoFar: 10 }
   );
-  assert.equal(
-    exported.room.resourceAllocations["1"].assistantMessage,
-    "participant 7 (lily) receives 10 tons."
-  );
-  assert.equal(exported.surveys[0].data.answers.note, "participant 7 (lily) felt heard");
-  assert.equal(exported.surveys[0].data.conversationMarks[0].note, "see participant 7 (lily)");
-  assert.equal(exported.surveys[0].userId, 7);
+  assert.equal(result.room.resourceAllocations["1"].assistantMessage, "Participant 7 receives 10 tons.");
+  assert.equal(result.surveys[0].data.answers.note, "Participant 7 felt heard");
+  assert.equal(result.surveys[0].data.conversationMarks[0].note, "see Participant 7");
+  assert.equal(result.surveys[0].userId, 7);
 });
 
 test("longer name wins when one name contains another", () => {
-  const exported = buildPreviewExport({
+  const result = buildDeidentificationData({
     room: { llmResponse: { "1": "Anna and Ann asked for fish" } },
     users: [
       { userId: 1, userName: "Ann", roomCode: 1, role: 0 },
@@ -75,39 +67,32 @@ test("longer name wins when one name contains another", () => {
     surveys: [],
   });
 
-  assert.equal(
-    exported.room.llmResponse["1"],
-    "participant 2 (Anna) and participant 1 (Ann) asked for fish"
-  );
+  assert.equal(result.room.llmResponse["1"], "Participant 2 and Participant 1 asked for fish");
 });
 
 test("possessive ending stays after the label", () => {
-  const exported = buildPreviewExport({
+  const result = buildDeidentificationData({
     room: { llmResponse: { "1": "Lily's boat is ready" } },
     users: [{ userId: 7, userName: "lily", roomCode: 1, role: 0 }],
     surveys: [],
   });
 
-  assert.equal(exported.room.llmResponse["1"], "participant 7 (lily)'s boat is ready");
+  assert.equal(result.room.llmResponse["1"], "Participant 7's boat is ready");
 });
 
 test("does not rewrite the name inside the inserted label", () => {
-  const exported = buildPreviewExport({
-    room: { llmResponse: { "1": "Hello lily" } },
-    users: [{ userId: 7, userName: "lily", roomCode: 1, role: 0 }],
+  const result = buildDeidentificationData({
+    room: { llmResponse: { "1": "Hello participant" } },
+    users: [{ userId: 7, userName: "participant", roomCode: 1, role: 0 }],
     surveys: [],
   });
 
-  assert.equal(exported.room.llmResponse["1"], "Hello participant 7 (lily)");
-  assert.equal(
-    exported.room.llmResponse["1"].split("participant 7 (lily)").length,
-    2
-  );
+  assert.equal(result.room.llmResponse["1"], "Hello Participant 7");
 });
 
 test("shared names in one room are rejected", () => {
   assert.throws(
-    () => buildPreviewExport({
+    () => buildDeidentificationData({
       room: {},
       users: [
         { userId: 1, userName: "Lily", roomCode: 1, role: 0 },
@@ -218,17 +203,6 @@ test("preserves JSON keys that have special JavaScript object behavior", () => {
   assert.equal(Object.getPrototypeOf(result.surveys[0].data), Object.prototype);
 });
 
-test("export does not put an already-pseudonymized name back in parentheses", () => {
-  const exported = buildPreviewExport({
-    room: { llmResponse: { "1": "Participant 7 gave an answer" } },
-    users: [{ userId: 7, userName: "Participant 7", roomCode: 1, role: 0 }],
-    surveys: [],
-  });
-
-  assert.equal(exported.users[0].userName, "participant 7");
-  assert.equal(exported.room.llmResponse["1"], "participant 7 gave an answer");
-});
-
 function practiceRoom() {
   return {
     roomCode: 100,
@@ -260,41 +234,6 @@ function practiceRoom() {
     },
   };
 }
-
-test("preview export rewrites practiceData response, messages, status text, and allocation keys", () => {
-  const room = practiceRoom();
-  const users = [{ userId: 7, userName: "lily", roomCode: 100, role: 0 }];
-  const snapshot = structuredClone({ room, users });
-
-  const exported = buildPreviewExport({ room, users, surveys: [] });
-
-  assert.deepEqual({ room, users }, snapshot);
-  assert.equal(
-    exported.room.practiceData.response,
-    "participant 7 (lily) receives 12 tons because the lake can spare them. Dale is not in this room."
-  );
-  assert.equal(
-    exported.room.practiceData.instructions,
-    "Welcome to practice, participant 7 (lily)"
-  );
-  assert.deepEqual(exported.room.practiceData.messages, [
-    [7, "Please give participant 7 (lily) 12 tons"],
-  ]);
-  assert.deepEqual(
-    exported.room.practiceData.allocations["participant 7 (lily)"],
-    { fish: 12, round: 0, totalFishSoFar: 12 }
-  );
-  assert.equal(
-    exported.room.practiceData.statusByUserId["7"].message,
-    "participant 7 (lily)'s debts have decreased this practice round."
-  );
-  assert.equal(exported.room.practiceData.fishLeft, 88);
-  assert.equal(exported.room.practiceData.status, "complete");
-  assert.equal(
-    exported.room.llmResponse["1"],
-    "participant 7 (lily) receives 10 tons in the official round."
-  );
-});
 
 test("deidentification redacts practiceData without changing non-name prose or userId keys", () => {
   const room = practiceRoom();
