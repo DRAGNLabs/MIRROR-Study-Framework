@@ -12,9 +12,6 @@ export class RedactionCollisionError extends Error {
   }
 }
 
-const PREVIEW_NOTICE =
-  "This file is not guaranteed to be deidentified. Original participant names appear in parentheses only when they are still present in the database.";
-
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu;
 // Phone numbers are deliberately strict so plain number lists in the game
 // text (for example "100 150 200 tons") are never mistaken for one. Accepted:
@@ -69,61 +66,6 @@ function setOwn(target, key, value) {
     configurable: true,
     writable: true,
   });
-}
-
-function participantLabel(user) {
-  const pseudonym = `participant ${user.userId}`;
-  if (String(user.userName ?? "").trim().toLowerCase() === pseudonym) {
-    return pseudonym;
-  }
-  return `${pseudonym} (${user.userName})`;
-}
-
-function buildMatchers(users) {
-  const labelByFoldedName = new Map();
-
-  for (const user of users) {
-    const folded = foldedName(user.userName);
-    if (!folded) continue;
-    if (labelByFoldedName.has(folded)) {
-      throw new DuplicateParticipantNameError(String(user.userName).trim());
-    }
-    labelByFoldedName.set(folded, participantLabel(user));
-  }
-
-  const names = [...labelByFoldedName.keys()].sort((a, b) => b.length - a.length);
-  const pattern = names.length
-    ? new RegExp(
-        `(?<![\\p{L}\\p{N}])(?:${names.map(escapeRegExp).join("|")})(?![\\p{L}\\p{N}])`,
-        "giu"
-      )
-    : null;
-
-  function replaceNames(text) {
-    if (!pattern || typeof text !== "string") return text;
-    pattern.lastIndex = 0;
-    return text.replace(pattern, (matched) => {
-      return labelByFoldedName.get(matched.toLowerCase()) ?? matched;
-    });
-  }
-
-  return { labelByFoldedName, replaceNames };
-}
-
-function mapStrings(value, replaceNames, opaqueKeys = null) {
-  if (typeof value === "string") return replaceNames(value);
-  if (Array.isArray(value)) {
-    return value.map((item) => mapStrings(item, replaceNames, opaqueKeys));
-  }
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const [key, nested] of Object.entries(value)) {
-      const keepAsIs = opaqueKeys?.has(key) && typeof nested === "string";
-      setOwn(out, key, keepAsIs ? nested : mapStrings(nested, replaceNames, opaqueKeys));
-    }
-    return out;
-  }
-  return value;
 }
 
 function mapRedactedStrings(value, redactText, opaqueKeys = null) {
@@ -197,107 +139,6 @@ function buildDeidentificationTransform(users, categoryCounts) {
   }
 
   return { redactText };
-}
-
-function rewriteAllocations(allocations, replaceNames, labelByFoldedName) {
-  if (!allocations || typeof allocations !== "object" || Array.isArray(allocations)) {
-    return mapStrings(allocations, replaceNames);
-  }
-
-  const out = {};
-  for (const [round, entry] of Object.entries(allocations)) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      setOwn(out, round, mapStrings(entry, replaceNames));
-      continue;
-    }
-
-    const nextEntry = {};
-    for (const [key, value] of Object.entries(entry)) {
-      if (key === "allocationByUserName" && value && typeof value === "object" && !Array.isArray(value)) {
-        const renamed = {};
-        for (const [name, allocation] of Object.entries(value)) {
-          const label = labelByFoldedName.get(foldedName(name));
-          setOwn(renamed, label ?? name, mapStrings(allocation, replaceNames));
-        }
-        setOwn(nextEntry, key, renamed);
-        continue;
-      }
-      setOwn(nextEntry, key, mapStrings(value, replaceNames));
-    }
-    setOwn(out, round, nextEntry);
-  }
-  return out;
-}
-
-function renameAllocationKeys(allocations, replaceNames, labelByFoldedName) {
-  if (!allocations || typeof allocations !== "object" || Array.isArray(allocations)) {
-    return mapStrings(allocations, replaceNames);
-  }
-
-  const renamed = {};
-  for (const [name, allocation] of Object.entries(allocations)) {
-    const label = labelByFoldedName.get(foldedName(name));
-    setOwn(renamed, label ?? name, mapStrings(allocation, replaceNames));
-  }
-  return renamed;
-}
-
-function rewritePracticeData(practiceData, replaceNames, labelByFoldedName) {
-  if (!practiceData || typeof practiceData !== "object" || Array.isArray(practiceData)) {
-    return mapStrings(practiceData, replaceNames);
-  }
-
-  const out = {};
-  for (const [key, value] of Object.entries(practiceData)) {
-    if (key === "allocations") {
-      setOwn(out, key, renameAllocationKeys(value, replaceNames, labelByFoldedName));
-      continue;
-    }
-    setOwn(out, key, mapStrings(value, replaceNames));
-  }
-  return out;
-}
-
-export function buildPreviewExport({ room, users, surveys }) {
-  const sourceRoom = room ?? {};
-  const sourceUsers = users ?? [];
-  const sourceSurveys = surveys ?? [];
-  const { labelByFoldedName, replaceNames } = buildMatchers(sourceUsers);
-
-  const exportedRoom = structuredClone(sourceRoom);
-  exportedRoom.llmResponse = mapStrings(exportedRoom.llmResponse, replaceNames);
-  exportedRoom.llmInstructions = mapStrings(exportedRoom.llmInstructions, replaceNames);
-  exportedRoom.userMessages = mapStrings(exportedRoom.userMessages, replaceNames);
-  if (Object.hasOwn(exportedRoom, "llmReasoning")) {
-    exportedRoom.llmReasoning = mapStrings(exportedRoom.llmReasoning, replaceNames, OPAQUE_KEYS);
-  }
-  exportedRoom.resourceAllocations = rewriteAllocations(
-    exportedRoom.resourceAllocations,
-    replaceNames,
-    labelByFoldedName
-  );
-  if (Object.hasOwn(exportedRoom, "practiceData")) {
-    exportedRoom.practiceData = rewritePracticeData(
-      exportedRoom.practiceData,
-      replaceNames,
-      labelByFoldedName
-    );
-  }
-
-  return {
-    preview: true,
-    notice: PREVIEW_NOTICE,
-    room: exportedRoom,
-    users: sourceUsers.map((user) => ({
-      ...structuredClone(user),
-      userName: participantLabel(user),
-    })),
-    surveys: sourceSurveys.map((survey) => {
-      const copy = structuredClone(survey);
-      copy.data = mapStrings(copy.data, replaceNames);
-      return copy;
-    }),
-  };
 }
 
 export function buildDeidentificationData({ room, users, surveys }) {

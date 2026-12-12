@@ -122,7 +122,7 @@ function RoomCard({ room, users, folders, onView, onDelete, onMove, onDeidentify
       <div className="room-actions">
         <button className="btn-primary-admin" onClick={() => onView(room)}>View</button>
         <button className="btn-secondary-admin" onClick={() => onDeidentify(room)}>
-          {room.deidentifiedAt ? "Deidentify again" : "Deidentify"}
+          {room.deidentifiedAt ? "De-Identify again" : "De-Identify"}
         </button>
         <button className="btn-secondary-admin" onClick={() => onDelete(room)}>Delete</button>
       </div>

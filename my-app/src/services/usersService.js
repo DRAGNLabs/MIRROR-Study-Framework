@@ -19,6 +19,10 @@ export async function loginUser(userName, roomCode) {
   });
   
   if (!response.ok) {
+    if (response.status === 409) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.message || 'That name is already taken in this room.');
+    }
     throw new Error('Login failed');
   }
 

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "test:db": "node scripts/runDbTests.js",
     "dev": "nodemon index.js",
     "start": "node index.js",
     "comment": "Use 'npm run dev' for local development (auto-restart via nodemon). 'npm start' uses plain node for production (Railway)."

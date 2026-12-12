@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { exportCompletedRoom, getRoom } from "../../services/roomsService";
+import { getRoom } from "../../services/roomsService";
 import { getUser } from "../../services/usersService";
 import { getUsersSurvey } from "../../services/surveyService";
 import { getFolders } from "../../services/foldersService";
@@ -73,18 +73,8 @@ export function CompletedRoomPage() {
   const [conversation, setConversation] = useState([]);
   const [loading, setLoading] = useState(true);
   const [folder, setFolder] = useState(null);
-  const [exportError, setExportError] = useState("");
   const [deidentifyOpen, setDeidentifyOpen] = useState(false);
   const [deidentificationMessage, setDeidentificationMessage] = useState("");
-
-  async function exportRoom() {
-    setExportError("");
-    try {
-      await exportCompletedRoom(roomCode);
-    } catch (error) {
-      setExportError(error.message || "Can't export room.");
-    }
-  }
 
   // Kept outside the effect so it can be called again after deidentifying,
   // since that rewrites names in the room, users, and surveys
@@ -251,9 +241,6 @@ export function CompletedRoomPage() {
           >
             Back
           </button>
-          <button className="btn-secondary-admin" onClick={exportRoom}>
-            Export
-          </button>
           <button
             className="btn-secondary-admin"
             onClick={() => {
@@ -261,7 +248,7 @@ export function CompletedRoomPage() {
               setDeidentifyOpen(true);
             }}
           >
-            {room.deidentifiedAt ? "Deidentify again" : "Deidentify room"}
+            {room.deidentifiedAt ? "De-Identify again" : "De-Identify"}
           </button>
           {room.deidentifiedAt && (
             <span className="deidentify-badge" title={String(room.deidentifiedAt)}>
@@ -269,7 +256,6 @@ export function CompletedRoomPage() {
             </span>
           )}
         </div>
-        {exportError && <p className="deidentify-error" role="alert">{exportError}</p>}
         {deidentificationMessage && (
           <p className="deidentify-success" role="status">
             {deidentificationMessage}
