@@ -100,6 +100,8 @@ async function init() {
  *   reasoningText: the readable reasoning (summary and/or raw text joined together), "" if none
  *   reasoningTokens: reasoning token count from the response's usage (0 if none)
  *   hasEncrypted: true if any reasoning item had encrypted_content or a signature
+ * deidentifiedAt is set (to the time) when the admin deidentification tool has replaced participant names and
+ *   obvious PII in this room, its users and its surveys. NULL = never deidentified. Batch deidentification skips rooms where it is set
  */
   await db.query(`
     CREATE TABLE IF NOT EXISTS rooms (
@@ -127,7 +129,8 @@ async function init() {
       "promptSnapshot" JSONB,
       "passReasoning" BOOLEAN NOT NULL DEFAULT FALSE,
       "llmReasoning" JSONB NOT NULL DEFAULT '{}'::jsonb,
-      "testScript" TEXT
+      "testScript" TEXT,
+      "deidentifiedAt" TIMESTAMPTZ
     )
   `);
 
@@ -174,6 +177,11 @@ async function init() {
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS "testScript" TEXT
   `);
+  // deidentifiedAt: when the room was last deidentified (NULL = never), see Rooms Table above.
+  await db.query(`
+    ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS "deidentifiedAt" TIMESTAMPTZ
+  `);
   // Tons each player needs per round (see Rooms Table above).
   await db.query(`
     ALTER TABLE rooms
@@ -210,7 +218,8 @@ async function init() {
   console.log("✅ Tables checked/created");
 };
 
-init().catch((err) => {
+// Resolves once the tables are ready (the database tests wait on this).
+export const dbReady = init().catch((err) => {
   console.error("initDB error:", err);
   process.exit(1);
 })
