@@ -111,7 +111,9 @@ test("persists all redacted data in one transaction", async () => {
     "Participant 8 emailed [REDACTED EMAIL]"
   );
   assert.deepEqual(JSON.parse(client.calls[1].params[4]), {});
-  assert.equal(client.calls[1].params[5], 5);
+  assert.deepEqual(JSON.parse(client.calls[1].params[5]), {});
+  assert.equal(client.calls[1].params[6], 5);
+  assert.match(client.calls[1].sql, /"deidentifiedAt" = NOW\(\)/);
   assert.equal(client.calls[2].params[0], "Participant 8");
   assert.equal(JSON.parse(client.calls[3].params[0]).note, "Call [REDACTED PHONE]");
 });

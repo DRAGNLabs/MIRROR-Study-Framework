@@ -16,12 +16,43 @@ const PREVIEW_NOTICE =
   "This file is not guaranteed to be deidentified. Original participant names appear in parentheses only when they are still present in the database.";
 
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu;
-const PHONE_PATTERN =
-  /(?<!\d)(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{3,4}(?!\d)/g;
+// Phone numbers are deliberately strict so plain number lists in the game
+// text (for example "100 150 200 tons") are never mistaken for one. Accepted:
+//   +<country> numbers (any grouping, 8 to 15 digits in total)
+//   (415) 555-2671 style numbers with a parenthesized area code
+//   415-555-2671 or 415.555.2671 (the same separator used twice)
+const PHONE_PATTERN = new RegExp(
+  [
+    String.raw`(?<![\p{L}\p{N}])\+(?=(?:[\s().-]{0,2}\d){8,15}(?!\d))\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?\d{1,4}(?:[\s.-]?\d{2,4}){1,3}(?!\d)`,
+    String.raw`(?<![\p{L}\p{N}])\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)`,
+    String.raw`(?<![\p{L}\p{N}])\d{3}([.-])\d{3}\1\d{4}(?!\d)`,
+  ].join("|"),
+  "gu"
+);
+
+// Locations are also deliberately strict:
+//  - "home address" / "street address" labels (with ":", "=" or "is") and bare
+//    "address" / "location" labels (with ":" or "=" only, so ordinary prose
+//    like "the location is the north bay" is left alone). The redaction runs to
+//    the end of the sentence, line, or semicolon, capped at 120 characters.
+//  - street addresses: a house number, 1 to 4 capitalized (or ordinal) words,
+//    then a capitalized street suffix, e.g. "44 Pine Street" or "9 5th Ave.".
+//    Lowercase phrases such as "10 fish on the way" never match.
+const LABEL_END =
+  String.raw`(?=(?<!\b(?:St|Ave|Rd|Blvd|Dr|Ln|Ct|Apt|Ste|Pl|Hwy))[.!?](?:\s|$)|;|\n|$)`;
 const LOCATION_PATTERNS = [
-  /\b(?:street address|home address|address|location)\s*(?::|=|\bis\b)\s*[^;\n]+/giu,
-  /(?<![\p{L}\p{N}])\d{1,6}\s+(?:[\p{L}\p{N}.'#-]+\s+){0,5}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|court|ct|way|place|pl|highway|hwy)\.?(?![\p{L}])/giu,
+  new RegExp(String.raw`\b(?:street address|home address)\s*(?::|=|\bis\b)\s*[^;\n]{1,120}?${LABEL_END}`, "giu"),
+  new RegExp(String.raw`\b(?:address|location)\s*(?::|=)\s*[^;\n]{1,120}?${LABEL_END}`, "giu"),
+  new RegExp(
+    String.raw`(?<![\p{L}\p{N}])\d{1,6}\s+(?:(?:\p{Lu}[\p{L}'.#-]*|\d+(?:st|nd|rd|th))\s+){1,4}(?:(?:Street|Avenue|Road|Boulevard|Lane|Drive|Court|Way|Place|Highway|Circle)|(?:St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Hwy|Cir)\.?)(?![\p{L}\p{N}])`,
+    "gu"
+  ),
 ];
+
+// Values stored under these keys inside llmReasoning are opaque model blobs
+// (encrypted reasoning, signatures). Pattern matching them could corrupt them
+// without removing anything readable, so they are left untouched.
+const OPAQUE_KEYS = new Set(["encrypted_content", "signature"]);
 
 function foldedName(userName) {
   return String(userName ?? "").trim().toLowerCase();
@@ -79,22 +110,27 @@ function buildMatchers(users) {
   return { labelByFoldedName, replaceNames };
 }
 
-function mapStrings(value, replaceNames) {
+function mapStrings(value, replaceNames, opaqueKeys = null) {
   if (typeof value === "string") return replaceNames(value);
-  if (Array.isArray(value)) return value.map((item) => mapStrings(item, replaceNames));
+  if (Array.isArray(value)) {
+    return value.map((item) => mapStrings(item, replaceNames, opaqueKeys));
+  }
   if (value && typeof value === "object") {
     const out = {};
     for (const [key, nested] of Object.entries(value)) {
-      setOwn(out, key, mapStrings(nested, replaceNames));
+      const keepAsIs = opaqueKeys?.has(key) && typeof nested === "string";
+      setOwn(out, key, keepAsIs ? nested : mapStrings(nested, replaceNames, opaqueKeys));
     }
     return out;
   }
   return value;
 }
 
-function mapRedactedStrings(value, redactText) {
+function mapRedactedStrings(value, redactText, opaqueKeys = null) {
   if (typeof value === "string") return redactText(value);
-  if (Array.isArray(value)) return value.map((item) => mapRedactedStrings(item, redactText));
+  if (Array.isArray(value)) {
+    return value.map((item) => mapRedactedStrings(item, redactText, opaqueKeys));
+  }
   if (value && typeof value === "object") {
     const out = {};
     for (const [key, nested] of Object.entries(value)) {
@@ -102,7 +138,12 @@ function mapRedactedStrings(value, redactText) {
       if (Object.hasOwn(out, redactedKey)) {
         throw new RedactionCollisionError(redactedKey);
       }
-      setOwn(out, redactedKey, mapRedactedStrings(nested, redactText));
+      const keepAsIs = opaqueKeys?.has(key) && typeof nested === "string";
+      setOwn(
+        out,
+        redactedKey,
+        keepAsIs ? nested : mapRedactedStrings(nested, redactText, opaqueKeys)
+      );
     }
     return out;
   }
@@ -227,6 +268,9 @@ export function buildPreviewExport({ room, users, surveys }) {
   exportedRoom.llmResponse = mapStrings(exportedRoom.llmResponse, replaceNames);
   exportedRoom.llmInstructions = mapStrings(exportedRoom.llmInstructions, replaceNames);
   exportedRoom.userMessages = mapStrings(exportedRoom.userMessages, replaceNames);
+  if (Object.hasOwn(exportedRoom, "llmReasoning")) {
+    exportedRoom.llmReasoning = mapStrings(exportedRoom.llmReasoning, replaceNames, OPAQUE_KEYS);
+  }
   exportedRoom.resourceAllocations = rewriteAllocations(
     exportedRoom.resourceAllocations,
     replaceNames,
@@ -275,11 +319,26 @@ export function buildDeidentificationData({ room, users, surveys }) {
     "userMessages",
     "resourceAllocations",
     "practiceData",
+    "llmReasoning",
   ]) {
     if (Object.hasOwn(redactedRoom, key)) {
-      redactedRoom[key] = mapRedactedStrings(redactedRoom[key], redactText);
+      redactedRoom[key] = mapRedactedStrings(
+        redactedRoom[key],
+        redactText,
+        key === "llmReasoning" ? OPAQUE_KEYS : null
+      );
     }
   }
+
+  // Only the full user name is matched. If someone registered with several
+  // words, the model may have used just one of them, which is not replaced.
+  const warnings = sourceUsers
+    .filter((user) => /\s/.test(String(user.userName ?? "").trim()))
+    .map((user) => ({
+      type: "multiWordName",
+      userId: user.userId,
+      message: `User ${user.userId} has a multi-word name; first or last names used on their own are not replaced.`,
+    }));
 
   const redactedUsers = sourceUsers.map((user) => {
     return {
@@ -295,6 +354,7 @@ export function buildDeidentificationData({ room, users, surveys }) {
     room: redactedRoom,
     users: redactedUsers,
     surveys: redactedSurveys,
+    warnings,
     summary: {
       participants: redactedUsers.length,
       ...categoryCounts,

@@ -261,8 +261,13 @@ export function CompletedRoomPage() {
               setDeidentifyOpen(true);
             }}
           >
-            Deidentify room
+            {room.deidentifiedAt ? "Deidentify again" : "Deidentify room"}
           </button>
+          {room.deidentifiedAt && (
+            <span className="deidentify-badge" title={String(room.deidentifiedAt)}>
+              Deidentified {new Date(room.deidentifiedAt).toLocaleString()}
+            </span>
+          )}
         </div>
         {exportError && <p className="deidentify-error" role="alert">{exportError}</p>}
         {deidentificationMessage && (

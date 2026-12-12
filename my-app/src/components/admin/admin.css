@@ -908,6 +908,57 @@
   opacity: 0.6;
 }
 
+.deidentify-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #22c55e;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.12);
+  color: #bbf7d0;
+  font-size: 0.75rem;
+}
+
+.deidentify-batch-table-wrap {
+  max-height: 40vh;
+  margin: 1rem 0;
+  overflow: auto;
+}
+
+.deidentify-batch-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #e2e8f0;
+  font-size: 0.85rem;
+}
+
+.deidentify-batch-table th,
+.deidentify-batch-table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #334155;
+  text-align: left;
+  vertical-align: top;
+}
+
+.deidentify-batch-status-blocked,
+.deidentify-batch-status-error {
+  color: #fecaca;
+}
+
+.deidentify-batch-status-ok,
+.deidentify-batch-status-ready {
+  color: #bbf7d0;
+}
+
+.deidentify-batch-status-alreadyDone,
+.deidentify-batch-status-skipped {
+  color: #94a3b8;
+}
+
+.deidentify-batch-warning {
+  display: block;
+  color: #fde68a;
+}
+
 @media (min-width: 480px) {
   .confirm-modal-actions {
     flex-direction: row;

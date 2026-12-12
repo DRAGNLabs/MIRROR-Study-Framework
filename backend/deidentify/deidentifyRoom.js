@@ -15,6 +15,13 @@ export class DeidentificationPreviewChangedError extends Error {
   }
 }
 
+export class RoomAlreadyDeidentifiedError extends Error {
+  constructor() {
+    super("Room was already deidentified");
+    this.name = "RoomAlreadyDeidentifiedError";
+  }
+}
+
 export function deidentificationPreviewToken(redacted) {
   const data = JSON.stringify({
     room: redacted.room,
@@ -28,7 +35,8 @@ export async function persistRoomDeidentification(
   client,
   roomCode,
   loadRoomData,
-  expectedPreviewToken
+  expectedPreviewToken,
+  { skipIfAlreadyDone = false } = {}
 ) {
   let transactionStarted = false;
   try {
@@ -37,6 +45,9 @@ export async function persistRoomDeidentification(
 
     const data = await loadRoomData(client, roomCode, true);
     if (!data) throw new CompletedRoomNotFoundError();
+    if (skipIfAlreadyDone && data.room?.deidentifiedAt) {
+      throw new RoomAlreadyDeidentifiedError();
+    }
 
     const redacted = buildDeidentificationData(data);
     if (deidentificationPreviewToken(redacted) !== expectedPreviewToken) {
@@ -49,14 +60,17 @@ export async function persistRoomDeidentification(
            "llmInstructions" = $2::jsonb,
            "userMessages" = $3::jsonb,
            "resourceAllocations" = $4::jsonb,
-           "practiceData" = $5::jsonb
-       WHERE "roomCode" = $6 AND completed = TRUE`,
+           "practiceData" = $5::jsonb,
+           "llmReasoning" = $6::jsonb,
+           "deidentifiedAt" = NOW()
+       WHERE "roomCode" = $7 AND completed = TRUE`,
       [
         JSON.stringify(redacted.room.llmResponse ?? {}),
         JSON.stringify(redacted.room.llmInstructions ?? {}),
         JSON.stringify(redacted.room.userMessages ?? {}),
         JSON.stringify(redacted.room.resourceAllocations ?? {}),
         JSON.stringify(redacted.room.practiceData ?? {}),
+        JSON.stringify(redacted.room.llmReasoning ?? {}),
         roomCode,
       ]
     );

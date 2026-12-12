@@ -4,6 +4,7 @@ import { setRoomFolder } from "../../services/roomsService";
 import { createFolder, updateFolder, deleteFolder } from "../../services/foldersService";
 import games from "../../gameLoader";
 import DeidentifyRoomModal from "./DeidentifyRoomModal";
+import BatchDeidentifyModal from "./BatchDeidentifyModal";
 import PromptSnapshot from "./PromptSnapshot";
 import { groupRoomsByPrompts } from "./completedRoomUtils";
 
@@ -86,6 +87,11 @@ function RoomCard({ room, users, folders, onView, onDelete, onMove, onDeidentify
         {room.isTest && (
           <span className="meta-item test-mode-badge">Automated Test</span>
         )}
+        {room.deidentifiedAt && (
+          <span className="meta-item deidentify-badge" title={String(room.deidentifiedAt)}>
+            Deidentified {formatDate(room.deidentifiedAt)}
+          </span>
+        )}
         {room.passReasoning && (
           <span className="meta-item">Reasoning passed back</span>
         )}
@@ -115,7 +121,9 @@ function RoomCard({ room, users, folders, onView, onDelete, onMove, onDeidentify
 
       <div className="room-actions">
         <button className="btn-primary-admin" onClick={() => onView(room)}>View</button>
-        <button className="btn-secondary-admin" onClick={() => onDeidentify(room)}>Deidentify</button>
+        <button className="btn-secondary-admin" onClick={() => onDeidentify(room)}>
+          {room.deidentifiedAt ? "Deidentify again" : "Deidentify"}
+        </button>
         <button className="btn-secondary-admin" onClick={() => onDelete(room)}>Delete</button>
       </div>
     </div>
@@ -234,13 +242,15 @@ export function CompletedRooms({
   setOpenFolderId,
   onView,
   onDelete,
-  onDeidentified,
+  onRefresh,
 }) {
   // null = closed, "new" = creating, otherwise the folder being edited
   const [folderForm, setFolderForm] = useState(null);
   const [folderPendingDelete, setFolderPendingDelete] = useState(null);
   const [roomToDeidentify, setRoomToDeidentify] = useState(null);
   const [deidentifyMessage, setDeidentifyMessage] = useState("");
+  // null = closed, otherwise { folderId, folderName } (folderId null = every pending room)
+  const [batchScope, setBatchScope] = useState(null);
 
   const openFolder = folders.find((f) => f.id === openFolderId) ?? null;
 
@@ -285,8 +295,20 @@ export function CompletedRooms({
     setDeidentifyMessage(
       `Room ${room.roomCode}: ${result.message} Replaced ${result.summary.participantNames} participant-name occurrences, ${result.summary.emails} email addresses, ${result.summary.phoneNumbers} phone numbers, and ${result.summary.locations} location patterns.`
     );
-    // Usernames on the card changed, so reload them
-    onDeidentified?.(room);
+    // Usernames and the deidentified badge changed, so reload the list
+    onRefresh?.();
+  }
+
+  function startBatchDeidentify(folder = null) {
+    setDeidentifyMessage("");
+    setBatchScope({ folderId: folder?.id ?? null, folderName: folder?.name ?? null });
+  }
+
+  function finishBatchDeidentify(outcome) {
+    setDeidentifyMessage(
+      `Batch deidentification finished: ${outcome.totals.ok} deidentified, ${outcome.totals.skipped} skipped, ${outcome.totals.errors} failed.`
+    );
+    onRefresh?.();
   }
 
   async function saveFolder({ name, description, roomCodes }) {
@@ -356,6 +378,14 @@ export function CompletedRooms({
           onDone={finishDeidentify}
         />
       )}
+      {batchScope && (
+        <BatchDeidentifyModal
+          folderId={batchScope.folderId}
+          folderName={batchScope.folderName}
+          onClose={() => setBatchScope(null)}
+          onDone={finishBatchDeidentify}
+        />
+      )}
       {folderForm && (
         <FolderFormModal
           folder={folderForm === "new" ? null : folderForm}
@@ -407,6 +437,9 @@ export function CompletedRooms({
               {isAllTestFolder(rooms) && <TestFolderMarker />}
             </h2>
             <div className="folder-detail-actions">
+              <button className="btn-secondary-admin" onClick={() => startBatchDeidentify(openFolder)}>
+                Deidentify pending rooms
+              </button>
               <button className="btn-secondary-admin" onClick={() => setFolderForm(openFolder)}>Edit</button>
               <button className="btn-danger-admin" onClick={() => setFolderPendingDelete(openFolder)}>Delete</button>
             </div>
@@ -472,7 +505,12 @@ export function CompletedRooms({
           <h2 className="rooms-section-title">Completed Rooms</h2>
           <p className="rooms-section-subtitle">Group runs into folders to keep track of what changed between them.</p>
         </div>
-        <button className="btn-primary-admin" onClick={() => setFolderForm("new")}>New folder</button>
+        <div className="folder-detail-actions">
+          <button className="btn-secondary-admin" onClick={() => startBatchDeidentify()}>
+            Deidentify pending rooms
+          </button>
+          <button className="btn-primary-admin" onClick={() => setFolderForm("new")}>New folder</button>
+        </div>
       </div>
 
       {folders.length > 0 && (

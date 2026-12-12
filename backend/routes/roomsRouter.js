@@ -15,6 +15,10 @@ import {
   DuplicateParticipantNameError,
   RedactionCollisionError,
 } from "../deidentify/pseudonymize.js";
+import {
+  previewDeidentificationBatch,
+  runDeidentificationBatch,
+} from "../deidentify/batch.js";
 import { syncFolderRooms } from "./foldersRouter.js";
 import { loadGames } from "../services/gameLoader.js";
 import { loadTestScripts } from "../services/testScriptLoader.js";
@@ -555,6 +559,92 @@ function validRoomCode(value) {
   return Number.isSafeInteger(roomCode) ? roomCode : null;
 }
 
+// Checks the admin password against ADMIN_PASSWORD_HASH. Sends the error
+// response itself and returns false when the caller should stop.
+async function verifyAdminPassword(password, res) {
+  const passwordHash = process.env.ADMIN_PASSWORD_HASH;
+  if (!passwordHash) {
+    console.error("ADMIN_PASSWORD_HASH is not configured");
+    res.status(500).json({ error: "Admin password verification is unavailable" });
+    return false;
+  }
+
+  let isAdmin;
+  try {
+    isAdmin = await bcrypt.compare(password, passwordHash);
+  } catch (err) {
+    console.error("Unable to verify admin password:", err);
+    res.status(500).json({ error: "Unable to verify admin password" });
+    return false;
+  }
+  if (!isAdmin) {
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
+  }
+  return true;
+}
+
+// Reviews every pending (completed, non-test, not yet deidentified) room, or only
+// the rooms in one folder, without writing anything.
+router.post("/deidentification/batch-preview", async (req, res) => {
+  try {
+    let folderId = null;
+    if (req.body?.folderId !== undefined && req.body?.folderId !== null) {
+      folderId = Number(req.body.folderId);
+      if (!Number.isSafeInteger(folderId)) {
+        return res.status(400).json({ error: "Invalid folder id" });
+      }
+    }
+    const preview = await previewDeidentificationBatch({
+      db,
+      loadRoomData: getCompletedRoomData,
+      folderId,
+    });
+    return res.status(200).json(preview);
+  } catch (err) {
+    console.error("Error creating batch deidentification preview:", err);
+    return res.status(500).json({ error: "Unable to create batch deidentification preview" });
+  }
+});
+
+// Deidentifies the reviewed rooms, each in its own transaction. Already
+// deidentified rooms are skipped.
+router.post("/deidentification/batch", async (req, res) => {
+  if (typeof req.body?.password !== "string" || !req.body.password) {
+    return res.status(400).json({ error: "Admin password is required" });
+  }
+  const rooms = req.body?.rooms;
+  if (!Array.isArray(rooms) || rooms.length === 0) {
+    return res.status(400).json({ error: "At least one reviewed room is required" });
+  }
+  const entries = [];
+  for (const entry of rooms) {
+    const roomCode = validRoomCode(entry?.roomCode);
+    if (
+      roomCode === null ||
+      typeof entry?.confirmationToken !== "string" ||
+      !/^[a-f\d]{64}$/i.test(entry.confirmationToken)
+    ) {
+      return res.status(400).json({ error: "Each room needs a valid room code and preview confirmation token" });
+    }
+    entries.push({ roomCode, confirmationToken: entry.confirmationToken });
+  }
+
+  if (!(await verifyAdminPassword(req.body.password, res))) return;
+
+  try {
+    const outcome = await runDeidentificationBatch({
+      db,
+      loadRoomData: getCompletedRoomData,
+      rooms: entries,
+    });
+    return res.status(200).json(outcome);
+  } catch (err) {
+    console.error("Error running batch deidentification:", err);
+    return res.status(500).json({ error: "Unable to run batch deidentification" });
+  }
+});
+
 router.get("/:roomCode/deidentification-preview", async (req, res) => {
   try {
     const roomCode = validRoomCode(req.params.roomCode);
@@ -571,6 +661,8 @@ router.get("/:roomCode/deidentification-preview", async (req, res) => {
     return res.status(200).json({
       ...preview,
       confirmationToken: deidentificationPreviewToken(preview),
+      deidentifiedAt: data.room.deidentifiedAt ?? null,
+      alreadyDeidentified: !!data.room.deidentifiedAt,
       notice:
         "Preview only. Automated matching can miss identifying details or redact non-identifying text. Review the output carefully; stable participant IDs remain.",
     });
@@ -603,22 +695,7 @@ router.post("/:roomCode/deidentify", async (req, res) => {
     return res.status(400).json({ error: "A valid preview confirmation token is required" });
   }
 
-  const passwordHash = process.env.ADMIN_PASSWORD_HASH;
-  if (!passwordHash) {
-    console.error("ADMIN_PASSWORD_HASH is not configured");
-    return res.status(500).json({ error: "Admin password verification is unavailable" });
-  }
-
-  let isAdmin;
-  try {
-    isAdmin = await bcrypt.compare(req.body.password, passwordHash);
-  } catch (err) {
-    console.error("Unable to verify admin password:", err);
-    return res.status(500).json({ error: "Unable to verify admin password" });
-  }
-  if (!isAdmin) {
-    return res.status(401).json({ error: "Unauthorized" });
-  }
+  if (!(await verifyAdminPassword(req.body.password, res))) return;
 
   let client;
   try {

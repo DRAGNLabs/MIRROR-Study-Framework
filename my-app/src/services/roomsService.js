@@ -312,6 +312,36 @@ export async function deidentifyCompletedRoom(roomCode, password, confirmationTo
   return response.json();
 }
 
+// Reviews every pending completed room (or one folder) without changing anything.
+export async function getBatchDeidentificationPreview(folderId = null) {
+  const response = await fetch(`${API_BASE}/rooms/deidentification/batch-preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ folderId }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(response, "Can't create batch deidentification preview.")
+    );
+  }
+  return response.json();
+}
+
+// rooms: [{ roomCode, confirmationToken }] taken from the batch preview
+export async function runBatchDeidentification(password, rooms) {
+  const response = await fetch(`${API_BASE}/rooms/deidentification/batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password, rooms }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(response, "Can't deidentify the selected rooms.")
+    );
+  }
+  return response.json();
+}
+
 export async function sendModel(model, roomCode) {
   const response = await fetch(`${API_BASE}/rooms/${roomCode}/updateModel`, {
     method: 'PUT',
