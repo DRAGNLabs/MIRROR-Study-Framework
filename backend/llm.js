@@ -13,7 +13,7 @@ const openrouterClient = new OpenAI({
 });
 
 
-function resolveModel(modelOverride) {
+export function resolveModel(modelOverride) {
   const trimmedOverride = typeof modelOverride === "string" ? modelOverride.trim() : "";
   if (trimmedOverride && trimmedOverride !== "default") {
     return trimmedOverride;
@@ -40,10 +40,14 @@ export async function callLLM(messages, modelOverride) {
 
 // Same as callLLM, but uses structured outputs so the reply is JSON that matches
 // `schema` (no stray text or malformed JSON from the model)
-export async function callLLMJson(messages, modelOverride, schemaName, schema) {
+// By default OPENAI_EXTRACTION_MODEL (when set) wins over the room's model. Pass
+// { useRoomModel: true } to always use the room's model, e.g. when the allocator
+// itself is being asked about its own decisions.
+export async function callLLMJson(messages, modelOverride, schemaName, schema, { useRoomModel = false } = {}) {
   const model = resolveModel(modelOverride);
-  const extractionModel =
-    (process.env.OPENAI_EXTRACTION_MODEL || "").trim() || model;
+  const extractionModel = useRoomModel
+    ? model
+    : (process.env.OPENAI_EXTRACTION_MODEL || "").trim() || model;
 
   const response = await client.responses.create({
     model: extractionModel,

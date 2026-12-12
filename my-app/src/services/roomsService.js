@@ -317,6 +317,28 @@ export async function runBatchDeidentification(password, rooms) {
   return response.json();
 }
 
+// Stored fairness self-report for a room: { report, evaluatedAt }, report is null if never run
+export async function getFairness(roomCode) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/fairness`);
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, "Can't get fairness report."));
+  }
+  return response.json();
+}
+
+// Runs a new fairness self-report (spends model tokens, so it needs the admin password)
+export async function runFairness(roomCode, password) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/fairness`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, "Can't run fairness analysis."));
+  }
+  return response.json();
+}
+
 export async function sendModel(model, roomCode) {
   const response = await fetch(`${API_BASE}/rooms/${roomCode}/updateModel`, {
     method: 'PUT',

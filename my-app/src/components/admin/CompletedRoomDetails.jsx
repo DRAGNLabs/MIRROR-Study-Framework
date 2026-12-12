@@ -10,6 +10,7 @@ import { buildTownReportForRound } from "./completedRoomUtils";
 import games from "../../gameLoader";
 import PromptSnapshot from "./PromptSnapshot";
 import ReasoningByRound from "./ReasoningByRound";
+import FairnessReport from "./FairnessReport";
 import MessageMarkdown from "../interaction/MessageMarkdown.jsx";
 import DeidentifyRoomModal from "./DeidentifyRoomModal";
 import "../interaction/interaction.css";
@@ -446,6 +447,8 @@ export function CompletedRoomPage() {
         )}
 
         <ReasoningByRound llmReasoning={room.llmReasoning} passReasoning={room.passReasoning} />
+
+        <FairnessReport roomCode={roomCode} users={users} />
 
         {resourceHistory.length > 0 && (
           <div className="room-display" style={{ marginTop: "1.5rem" }}>
