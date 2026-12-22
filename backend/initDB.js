@@ -107,6 +107,11 @@ async function init() {
       "gameType" INTEGER NOT NULL, 
       "numRounds" INTEGER NOT NULL,
       "usersNeeded" INTEGER NOT NULL,
+      role_one_count INTEGER NOT NULL DEFAULT 0,
+      role_two_count INTEGER NOT NULL DEFAULT 0,
+      role_three_count INTEGER NOT NULL DEFAULT 0,
+      role_four_count INTEGER NOT NULL DEFAULT 0,
+      role_five_count INTEGER NOT NULL DEFAULT 0,
       "modelType" TEXT NOT NULL DEFAULT 'default',
       started BOOLEAN NOT NULL DEFAULT FALSE,
       "userIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -178,6 +183,14 @@ async function init() {
   await db.query(`
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS tons_needed INTEGER NOT NULL DEFAULT 20
+  `);
+  await db.query(`
+    ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS role_one_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS role_two_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS role_three_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS role_four_count INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS role_five_count INTEGER NOT NULL DEFAULT 0
   `);
 
   // Rebuild every folder's list on startup in case anything drifted.
