@@ -266,3 +266,29 @@ export async function sendModel(model, roomCode) {
   return response.json();
 }
 
+export async function getRoleCount(roomCode, roleNum) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-count/${roleNum}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' }
+  });
+
+  if (!response.ok) throw new Error("Error getting role count");
+  return response.json();
+}
+
+export async function incrementRoleCount(roomCode, roleNum) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-count/${roleNum}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' }
+  });
+
+  if (!response.ok) throw new Error("Error incrementing role count");
+  return response.json();
+}
+
+export async function getRoleCountsSorted(roomCode) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-counts`);
+
+  if (!response.ok) throw new Error("Error getting sorted role counts");
+  return response.json();
+}

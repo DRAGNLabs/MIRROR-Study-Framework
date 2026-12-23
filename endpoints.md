@@ -37,6 +37,9 @@
 | DELETE | /api/rooms/delete/:roomCode | Deletes a room based on roomCode | None |
 | GET | /api/rooms/:roomCode | Gets room with specific roomCode | None
 | GET | /api/rooms/:roomCode/users | Gets all users that are in room (uses userIds in room table to query users table) | None |
+| GET | /api/rooms/:roomCode/role-count/:role | Gets the count for a role in a room (role must be 1-5) | None |
+| PATCH | /api/rooms/:roomCode/role-count/:role | Increments the count for a role in a room by one (role must be 1-5) | None |
+| GET | /api/rooms/:roomCode/role-counts | Lists role numbers, column names, and counts from lowest to highest count (ties ordered by role number) | None |
 | PATCH | /api/rooms/:roomCode/status | Updates status for room whenever admin navigates to a new page (available values are waiting, instruction, interactions, and survey) | { status } |
 | PUT | /api/rooms/complete/:roomCode | Changes room state from incomplete to complete, honestly don't see the point of this endpoint | None |
 | PUT | /api/rooms/incomplete/:roomCode | Changes room state from incomplete to complete | None |

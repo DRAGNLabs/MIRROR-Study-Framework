@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { socket } from "../../socket";
-import { updateUserIds, getRoom, updateStatus } from "../../services/roomsService";
+import { updateUserIds, getRoom, updateStatus, getRoleCountsSorted, incrementRoleCount } from "../../services/roomsService";
 import { setRole } from "../../services/usersService";
 import games from "../../gameLoader";
 import { useRoomSocket } from "./waitingSocket";
@@ -43,6 +43,13 @@ export default function RoomManagement() {
   }
 
   async function assignRoles(usersInRoom, gameRoles) {
+    if (usersInRoom.length < 5) {
+      // check the roles with the least use
+      const roleCounts = await getRoleCountsSorted(roomCode);
+      for (const { role, count } of roleCounts.columns) {
+        console.log(`Role ${role} has count ${count}`);
+      }
+    }
     if (!Array.isArray(gameRoles) || gameRoles.length === 0) return;
     const shuffledRoles = [...gameRoles].sort(() => Math.random() - 0.5);
     for (let i = 0; i < usersInRoom.length; i++) {
@@ -52,6 +59,7 @@ export default function RoomManagement() {
       if (!user?.userId || roleId == null) continue;
       try {
         await setRole(user.userId, roleId);
+        await incrementRoleCount(roomCode, roleId);
       } catch (error) {
         console.error(error.message);
       }

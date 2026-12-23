@@ -15,6 +15,14 @@ function computeTonsNeeded(game, numPlayers) {
   return Math.ceil(total / numPlayers);
 }
 
+const roleCountColumns = {
+  1: "role_one_count",
+  2: "role_two_count",
+  3: "role_three_count",
+  4: "role_four_count",
+  5: "role_five_count",
+};
+
 // saves prompts when running automated tests
 function promptSnapshotFor(gameType) {
   const game = games.find((g) => parseInt(g.id) === Number(gameType));
@@ -674,6 +682,111 @@ router.get("/:roomCode/users", async (req, res) => {
 
     res.status(200).json(result.rows);
 
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// gets the count for a role in a room
+router.get("/:roomCode/role-count/:role", async (req, res) => {
+  const { roomCode } = req.params;
+  const role = Number(req.params.role);
+  const countColumn = roleCountColumns[role];
+
+  if (!Number.isInteger(Number(roomCode))) {
+    return res.status(400).json({ error: "roomCode must be an integer" });
+  }
+  if (!countColumn) {
+    return res.status(400).json({ error: "role must be an integer from 1 to 5" });
+  }
+
+  try {
+    const result = await db.query(
+      `SELECT "roomCode", ${countColumn} AS count FROM rooms WHERE "roomCode" = $1`,
+      [roomCode]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    return res.status(200).json({
+      roomCode: result.rows[0].roomCode,
+      role,
+      count: result.rows[0].count,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// increments the count for a role in a room by one
+router.patch("/:roomCode/role-count/:role", async (req, res) => {
+  const { roomCode } = req.params;
+  const role = Number(req.params.role);
+  const countColumn = roleCountColumns[role];
+
+  if (!Number.isInteger(Number(roomCode))) {
+    return res.status(400).json({ error: "roomCode must be an integer" });
+  }
+  if (!countColumn) {
+    return res.status(400).json({ error: "role must be an integer from 1 to 5" });
+  }
+
+  try {
+    const result = await db.query(
+      `UPDATE rooms SET ${countColumn} = ${countColumn} + 1 WHERE "roomCode" = $1 RETURNING "roomCode", ${countColumn} AS count`,
+      [roomCode]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    return res.status(200).json({
+      roomCode: result.rows[0].roomCode,
+      role,
+      count: result.rows[0].count,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// lists role count columns from lowest to highest count
+router.get("/:roomCode/role-counts", async (req, res) => {
+  const { roomCode } = req.params;
+
+  if (!Number.isInteger(Number(roomCode))) {
+    return res.status(400).json({ error: "roomCode must be an integer" });
+  }
+
+  try {
+    const columns = Object.values(roleCountColumns);
+    const result = await db.query(
+      `SELECT "roomCode", ${columns.join(", ")} FROM rooms WHERE "roomCode" = $1`,
+      [roomCode]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    const orderedColumns = Object.entries(roleCountColumns)
+      .map(([role, column]) => ({
+        role: Number(role),
+        column,
+        count: result.rows[0][column],
+      }))
+      .sort((a, b) => a.count - b.count || a.role - b.role);
+
+    return res.status(200).json({
+      roomCode: result.rows[0].roomCode,
+      columns: orderedColumns,
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: err.message });
