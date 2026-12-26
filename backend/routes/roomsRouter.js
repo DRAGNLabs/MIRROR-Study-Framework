@@ -15,7 +15,7 @@ function computeTonsNeeded(game, numPlayers) {
   return Math.ceil(total / numPlayers);
 }
 
-const roleCountColumns = {
+const roleCountColumnNames = {
   1: "role_one_count",
   2: "role_two_count",
   3: "role_three_count",
@@ -99,6 +99,29 @@ router.get("/models", async (req, res) => {
     res.status(500).json({ error: "Error getting models" });
   }
 });
+
+router.get("/role-counts", async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT role, count FROM global_role_counts ORDER BY count ASC, role ASC"
+    );
+    if (result.rows.length !== 5) {
+      throw new Error("Global role counts are not initialized");
+    }
+
+    return res.status(200).json({
+      columns: result.rows.map(({ role, count }) => ({
+        role,
+        column: roleCountColumnNames[role],
+        count,
+      })),
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // updates userIds and started to true, this will be used when admin directs users to interactions page
 router.patch("/:roomCode/userIds", async (req, res) => {
   try{
@@ -688,108 +711,67 @@ router.get("/:roomCode/users", async (req, res) => {
   }
 });
 
-// gets the count for a role in a room
-router.get("/:roomCode/role-count/:role", async (req, res) => {
-  const { roomCode } = req.params;
-  const role = Number(req.params.role);
-  const countColumn = roleCountColumns[role];
+router.patch("/:roomCode/users/:userId/role", async (req, res) => {
+  const { roomCode, userId } = req.params;
+  const { role } = req.body ?? {};
 
-  if (!Number.isInteger(Number(roomCode))) {
-    return res.status(400).json({ error: "roomCode must be an integer" });
-  }
-  if (!countColumn) {
-    return res.status(400).json({ error: "role must be an integer from 1 to 5" });
+  if (!/^\d+$/.test(roomCode) || !/^\d+$/.test(userId) ||
+      !Number.isInteger(role) || role < 1 || role > 5) {
+    return res.status(400).json({ error: "Valid roomCode, userId, and role (1-5) are required" });
   }
 
+  let client;
   try {
-    const result = await db.query(
-      `SELECT "roomCode", ${countColumn} AS count FROM rooms WHERE "roomCode" = $1`,
+    client = await db.connect();
+    await client.query("BEGIN");
+    const roomResult = await client.query(
+      'SELECT "isTest" FROM rooms WHERE "roomCode" = $1 FOR UPDATE',
       [roomCode]
     );
-
-    if (result.rowCount === 0) {
+    if (roomResult.rowCount === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Room not found" });
     }
 
-    return res.status(200).json({
-      roomCode: result.rows[0].roomCode,
-      role,
-      count: result.rows[0].count,
-    });
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: err.message });
-  }
-});
-
-// increments the count for a role in a room by one
-router.patch("/:roomCode/role-count/:role", async (req, res) => {
-  const { roomCode } = req.params;
-  const role = Number(req.params.role);
-  const countColumn = roleCountColumns[role];
-
-  if (!Number.isInteger(Number(roomCode))) {
-    return res.status(400).json({ error: "roomCode must be an integer" });
-  }
-  if (!countColumn) {
-    return res.status(400).json({ error: "role must be an integer from 1 to 5" });
-  }
-
-  try {
-    const result = await db.query(
-      `UPDATE rooms SET ${countColumn} = ${countColumn} + 1 WHERE "roomCode" = $1 RETURNING "roomCode", ${countColumn} AS count`,
-      [roomCode]
+    const userResult = await client.query(
+      'SELECT role FROM users WHERE "userId" = $1 AND "roomCode" = $2 FOR UPDATE',
+      [userId, roomCode]
     );
-
-    if (result.rowCount === 0) {
-      return res.status(404).json({ error: "Room not found" });
+    if (userResult.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "User not found in room" });
     }
-
+    const previousRole = userResult.rows[0].role;
+    if (previousRole === 0) {
+      await client.query('UPDATE users SET role = $1 WHERE "userId" = $2', [role, userId]);
+      if (!roomResult.rows[0].isTest) {
+        const globalResult = await client.query(
+          "UPDATE global_role_counts SET count = count + 1 WHERE role = $1",
+          [role]
+        );
+        if (globalResult.rowCount !== 1) {
+          throw new Error("Global role count is not initialized");
+        }
+      }
+    }
+    await client.query("COMMIT");
     return res.status(200).json({
-      roomCode: result.rows[0].roomCode,
-      role,
-      count: result.rows[0].count,
+      userId: Number(userId),
+      roomCode: Number(roomCode),
+      role: previousRole === 0 ? role : previousRole,
     });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: err.message });
-  }
-});
-
-// lists role count columns from lowest to highest count
-router.get("/:roomCode/role-counts", async (req, res) => {
-  const { roomCode } = req.params;
-
-  if (!Number.isInteger(Number(roomCode))) {
-    return res.status(400).json({ error: "roomCode must be an integer" });
-  }
-
-  try {
-    const columns = Object.values(roleCountColumns);
-    const result = await db.query(
-      `SELECT "roomCode", ${columns.join(", ")} FROM rooms WHERE "roomCode" = $1`,
-      [roomCode]
-    );
-
-    if (result.rowCount === 0) {
-      return res.status(404).json({ error: "Room not found" });
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackErr) {
+        console.error("Failed to roll back role assignment:", rollbackErr);
+      }
     }
-
-    const orderedColumns = Object.entries(roleCountColumns)
-      .map(([role, column]) => ({
-        role: Number(role),
-        column,
-        count: result.rows[0][column],
-      }))
-      .sort((a, b) => a.count - b.count || a.role - b.role);
-
-    return res.status(200).json({
-      roomCode: result.rows[0].roomCode,
-      columns: orderedColumns,
-    });
-  } catch (err) {
     console.error(err);
     return res.status(500).json({ error: err.message });
+  } finally {
+    if (client) client.release();
   }
 });
 

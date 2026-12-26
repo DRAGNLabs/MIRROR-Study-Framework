@@ -1,8 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { socket } from "../../socket";
-import { updateUserIds, getRoom, updateStatus, getRoleCountsSorted, incrementRoleCount } from "../../services/roomsService";
-import { setRole } from "../../services/usersService";
+import { updateUserIds, getRoom, updateStatus, getGlobalRoleCountsSorted, assignRoomUserRole } from "../../services/roomsService";
 import games from "../../gameLoader";
 import { useRoomSocket } from "./waitingSocket";
 import { UserList } from "./UserList";
@@ -13,6 +12,8 @@ export default function RoomManagement() {
   const navigate = useNavigate();
   const { roomCode } = location.state;
   const [room, setRoom] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
   
   const { users } = useRoomSocket(roomCode, true);
 
@@ -30,39 +31,57 @@ export default function RoomManagement() {
   }
 
   async function start() {
-    const roomData = await getRoom(roomCode);
-    const game = games.find(g => g.id === roomData.gameType);
-    const gameRoles = game?.roles ?? [];
-    await assignRoles(users, gameRoles);
-    const userIds = users.map(u => u.userId);
-    await updateUserIds(userIds, roomCode);
-    socket.emit("navigate-users", { roomCode, status: "instructions" });
+    setStarting(true);
+    setStartError("");
+    try {
+      const roomData = await getRoom(roomCode);
+      const game = games.find(g => g.id === roomData.gameType);
+      const gameRoles = game?.roles ?? [];
+      await assignRoles(users, gameRoles);
+      const userIds = users.map(u => u.userId);
+      await updateUserIds(userIds, roomCode);
+      socket.emit("navigate-users", { roomCode, status: "instructions" });
 
-    await updateStatus(roomCode, "instructions");
-    navigate("/admin/instructions", { state: { roomCode } });
+      await updateStatus(roomCode, "instructions");
+      navigate("/admin/instructions", { state: { roomCode } });
+    } catch (error) {
+      console.error("Failed to start room:", error);
+      setStartError("Could not start the session. Please try again.");
+    } finally {
+      setStarting(false);
+    }
   }
 
   async function assignRoles(usersInRoom, gameRoles) {
+    if (!Array.isArray(gameRoles) || gameRoles.length === 0) {
+      throw new Error("Game has no roles");
+    }
     if (usersInRoom.length < 5) {
-      // check the roles with the least use
-      const roleCounts = await getRoleCountsSorted(roomCode);
-      for (const { role, count } of roleCounts.columns) {
-        console.log(`Role ${role} has count ${count}`);
+      const roleCounts = await getGlobalRoleCountsSorted();
+      const roles = roleCounts.columns
+        .filter(({ role }) => gameRoles.some(gameRole => Number(gameRole.id) === role))
+        .map(({ role }) => role);
+      if (roles.length === 0) throw new Error("Game has no supported roles");
+      const assignedRoles = new Set();
+      for (let i = 0; i < usersInRoom.length; i++) {
+        const user = usersInRoom[i];
+        if (!user?.userId) throw new Error("User has no userId");
+        const role = roles.find(candidate => !assignedRoles.has(candidate)) ?? roles[i % roles.length];
+        const assignment = await assignRoomUserRole(roomCode, user.userId, role);
+        assignedRoles.add(assignment.role);
       }
     }
-    if (!Array.isArray(gameRoles) || gameRoles.length === 0) return;
-    const shuffledRoles = [...gameRoles].sort(() => Math.random() - 0.5);
-    for (let i = 0; i < usersInRoom.length; i++) {
-      const user = usersInRoom[i];
-      const roleToAssign = shuffledRoles[i % shuffledRoles.length];
-      const roleId = roleToAssign?.id ?? roleToAssign?.role;
-      if (!user?.userId || roleId == null) continue;
-      try {
-        await setRole(user.userId, roleId);
-        await incrementRoleCount(roomCode, roleId);
-      } catch (error) {
-        console.error(error.message);
-      }
+    else{
+      const shuffledRoles = [...gameRoles].sort(() => Math.random() - 0.5);
+        for (let i = 0; i < usersInRoom.length; i++) {
+          const user = usersInRoom[i];
+          const roleToAssign = shuffledRoles[i % shuffledRoles.length];
+          const roleId = Number(roleToAssign?.id);
+          if (!user?.userId || !Number.isInteger(roleId) || roleId < 1 || roleId > 5) {
+            throw new Error("User or role is invalid");
+          }
+          await assignRoomUserRole(roomCode, user.userId, roleId);
+        }
     }
   }
 
@@ -94,11 +113,12 @@ export default function RoomManagement() {
         </div>
         
         <UserList users={users} usersNeeded={usersNeeded} variant="admin" />
+        {startError && <p role="alert">{startError}</p>}
         
         <button
           className="btn-primary-admin btn-full room-start-btn"
           onClick={start}
-          disabled={!canStart}
+          disabled={!canStart || starting}
         >
           {canStart ? "Start session" : `Waiting for ${usersNeeded - users.length} more`}
         </button>

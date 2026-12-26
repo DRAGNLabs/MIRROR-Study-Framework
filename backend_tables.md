@@ -1,6 +1,14 @@
 # Backend Tables
 
-Below are descriptions of the 3 tables and what is stored in them. 
+Below are descriptions of the tables and what is stored in them.
+
+## **Global role counts**
+
+`global_role_counts` stores one row per role (1–5). Each count starts at zero
+when the table is first created and increases for new human assignments across
+rooms. Existing assignments are not backfilled, automated test rooms are
+excluded, and deleting a room does not reset these totals. Role counts are
+global; rooms do not store separate role counters.
 
 ## **Users**     
 
@@ -20,11 +28,6 @@ Below are descriptions of the 3 tables and what is stored in them.
 | "gameType" | INTEGER | For fetching the gameFile that has the game type Admin specified when creating the room |
 | "numRounds" | INTEGER | Also specified in gameFile, keeps track of how many resousrce allocation rounds users go through. |
 | "usersNeeded" | INTEGER | Users needed for a Admin to start game, specified by Admin when creating room | 
-| role_one_count | INTEGER DEFAULT 0 | Count for users assigned role 1 in the room |
-| role_two_count | INTEGER DEFAULT 0 | Count for users assigned role 2 in the room |
-| role_three_count | INTEGER DEFAULT 0 | Count for users assigned role 3 in the room |
-| role_four_count | INTEGER DEFAULT 0 | Count for users assigned role 4 in the room |
-| role_five_count | INTEGER DEFAULT 0 | Count for users assigned role 5 in the room |
 | "modelType" | TEXT | Model type specified by Admin when creating the room (right now gpt models are available) | 
 | started | BOOLEAN | Set to 1 when Admin opens a room and allows users to join room | 
 | "userIds" | jsonb [] | When Admin moves to instructions it saves all the userIds that are currently in the room, any user that joined in waiting room and left before game started won't be tracked here |

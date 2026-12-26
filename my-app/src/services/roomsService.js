@@ -266,29 +266,18 @@ export async function sendModel(model, roomCode) {
   return response.json();
 }
 
-export async function getRoleCount(roomCode, roleNum) {
-  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-count/${roleNum}`, {
-    method: 'GET',
-    headers: { 'Content-Type': 'application/json' }
-  });
-
-  if (!response.ok) throw new Error("Error getting role count");
+export async function getGlobalRoleCountsSorted() {
+  const response = await fetch(`${API_BASE}/rooms/role-counts`);
+  if (!response.ok) throw new Error("Error getting global role counts");
   return response.json();
 }
 
-export async function incrementRoleCount(roomCode, roleNum) {
-  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-count/${roleNum}`, {
+export async function assignRoomUserRole(roomCode, userId, role) {
+  const response = await fetch(`${API_BASE}/rooms/${roomCode}/users/${userId}/role`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' }
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role })
   });
-
-  if (!response.ok) throw new Error("Error incrementing role count");
-  return response.json();
-}
-
-export async function getRoleCountsSorted(roomCode) {
-  const response = await fetch(`${API_BASE}/rooms/${roomCode}/role-counts`);
-
-  if (!response.ok) throw new Error("Error getting sorted role counts");
+  if (!response.ok) throw new Error(`Error assigning role to user ${userId}`);
   return response.json();
 }

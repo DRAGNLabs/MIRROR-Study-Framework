@@ -24,6 +24,18 @@ async function init() {
     ADD COLUMN IF NOT EXISTS user_status jsonb NOT NULL DEFAULT '{"1": 0}'::jsonb
   `);
 
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS global_role_counts (
+      role INTEGER PRIMARY KEY CHECK (role BETWEEN 1 AND 5),
+      count INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+  await db.query(`
+    INSERT INTO global_role_counts (role)
+    SELECT generate_series(1, 5)
+    ON CONFLICT (role) DO NOTHING
+  `);
+
 /*
  * =====================================
  *  Survey Table
@@ -107,11 +119,6 @@ async function init() {
       "gameType" INTEGER NOT NULL, 
       "numRounds" INTEGER NOT NULL,
       "usersNeeded" INTEGER NOT NULL,
-      role_one_count INTEGER NOT NULL DEFAULT 0,
-      role_two_count INTEGER NOT NULL DEFAULT 0,
-      role_three_count INTEGER NOT NULL DEFAULT 0,
-      role_four_count INTEGER NOT NULL DEFAULT 0,
-      role_five_count INTEGER NOT NULL DEFAULT 0,
       "modelType" TEXT NOT NULL DEFAULT 'default',
       started BOOLEAN NOT NULL DEFAULT FALSE,
       "userIds" jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -186,11 +193,11 @@ async function init() {
   `);
   await db.query(`
     ALTER TABLE rooms
-    ADD COLUMN IF NOT EXISTS role_one_count INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS role_two_count INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS role_three_count INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS role_four_count INTEGER NOT NULL DEFAULT 0,
-    ADD COLUMN IF NOT EXISTS role_five_count INTEGER NOT NULL DEFAULT 0
+    DROP COLUMN IF EXISTS role_one_count,
+    DROP COLUMN IF EXISTS role_two_count,
+    DROP COLUMN IF EXISTS role_three_count,
+    DROP COLUMN IF EXISTS role_four_count,
+    DROP COLUMN IF EXISTS role_five_count
   `);
 
   // Rebuild every folder's list on startup in case anything drifted.

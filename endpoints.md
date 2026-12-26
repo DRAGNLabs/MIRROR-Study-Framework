@@ -32,14 +32,13 @@
 | GET | /api/rooms/ | Gets all rooms | None |
 | GET | /api/rooms/nonCompleted | Gets all rooms that aren't completed (for Admin.jsx) | None |
 | GET | /api/rooms/isCompleted | Gets all rooms that are completed, shows up on completed rooms tab in Admin.jsx | None |
+| GET | /api/rooms/role-counts | Lists global human role counts from lowest to highest, then by role number | None |
 | POST | /api/rooms/valid | Lets us know if roomCode is valid or not (checks if room with roomCode exists) | { roomCode } |
 | GET | /api/rooms/:roomCode/login | I honestly don't know the point of this endpoint | None |
 | DELETE | /api/rooms/delete/:roomCode | Deletes a room based on roomCode | None |
 | GET | /api/rooms/:roomCode | Gets room with specific roomCode | None
 | GET | /api/rooms/:roomCode/users | Gets all users that are in room (uses userIds in room table to query users table) | None |
-| GET | /api/rooms/:roomCode/role-count/:role | Gets the count for a role in a room (role must be 1-5) | None |
-| PATCH | /api/rooms/:roomCode/role-count/:role | Increments the count for a role in a room by one (role must be 1-5) | None |
-| GET | /api/rooms/:roomCode/role-counts | Lists role numbers, column names, and counts from lowest to highest count (ties ordered by role number) | None |
+| PATCH | /api/rooms/:roomCode/users/:userId/role | Assigns a role and updates the global count atomically; an existing assignment is retained | { role } |
 | PATCH | /api/rooms/:roomCode/status | Updates status for room whenever admin navigates to a new page (available values are waiting, instruction, interactions, and survey) | { status } |
 | PUT | /api/rooms/complete/:roomCode | Changes room state from incomplete to complete, honestly don't see the point of this endpoint | None |
 | PUT | /api/rooms/incomplete/:roomCode | Changes room state from incomplete to complete | None |
