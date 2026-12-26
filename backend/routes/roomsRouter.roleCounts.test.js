@@ -11,8 +11,19 @@ test("global role counts track human assignments across rooms atomically", async
   const originalQuery = db.query;
   const originalConnect = db.connect;
   let state = {
-    rooms: { 100: { isTest: false }, 200: { isTest: false }, 300: { isTest: true } },
-    users: { 1: { roomCode: 100, role: 0 }, 2: { roomCode: 200, role: 0 }, 3: { roomCode: 300, role: 0 }, 4: { roomCode: 100, role: 0 } },
+    rooms: {
+      100: { isTest: false, trackRoles: true },
+      200: { isTest: false, trackRoles: true },
+      300: { isTest: true, trackRoles: true },
+      400: { isTest: false, trackRoles: false },
+    },
+    users: {
+      1: { roomCode: 100, role: 0 },
+      2: { roomCode: 200, role: 0 },
+      3: { roomCode: 300, role: 0 },
+      4: { roomCode: 100, role: 0 },
+      5: { roomCode: 400, role: 0 },
+    },
     counts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
   };
   let failGlobalUpdate = false;
@@ -34,9 +45,9 @@ test("global role counts track human assignments across rooms atomically", async
           state = pending;
         } else if (sql === "ROLLBACK") {
           pending = undefined;
-        } else if (sql.startsWith('SELECT "isTest"')) {
+        } else if (sql.startsWith('SELECT "isTest", "trackRoles"')) {
           const room = pending.rooms[params[0]];
-          return { rowCount: room ? 1 : 0, rows: room ? [{ isTest: room.isTest }] : [] };
+          return { rowCount: room ? 1 : 0, rows: room ? [{ isTest: room.isTest, trackRoles: room.trackRoles }] : [] };
         } else if (sql.startsWith("SELECT role FROM users")) {
           const user = pending.users[params[0]];
           const matches = user && user.roomCode === Number(params[1]);
@@ -75,10 +86,13 @@ test("global role counts track human assignments across rooms atomically", async
     assert.equal((await assign(100, 1, 2)).status, 200);
     assert.equal((await assign(200, 2, 2)).status, 200);
     assert.equal((await assign(300, 3, 5)).status, 200);
+    assert.equal((await assign(400, 5, 3)).status, 200);
     const retry = await (await assign(100, 1, 1)).json();
     assert.equal(retry.role, 2);
     assert.equal(state.counts[2], 2);
     assert.equal(state.counts[5], 0);
+    assert.equal(state.counts[3], 0);
+    assert.equal(state.users[5].role, 3);
     const sorted = await (await fetch(`${base}/role-counts`)).json();
     assert.deepEqual(sorted.columns.map(({ role }) => role), [1, 3, 4, 5, 2]);
     assert.deepEqual(sorted.columns[4], { role: 2, column: "role_two_count", count: 2 });

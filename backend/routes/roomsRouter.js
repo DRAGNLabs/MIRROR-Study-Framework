@@ -42,10 +42,13 @@ function promptSnapshotFor(gameType) {
 // Creates room, puts roomCode, gameType, numRounds, usersNeeded, and modelType into table (rest of info will be updated later)
 router.post('/', async (req, res) => {
   try{
-    const { roomCode, gameType, numRounds, usersNeeded, modelType, isTest, folderId, testScript } = req.body;
+    const { roomCode, gameType, numRounds, usersNeeded, modelType, isTest, trackRoles, folderId, testScript } = req.body;
 
     if (roomCode === undefined || gameType === undefined || numRounds === undefined || usersNeeded === undefined) {
       return res.status(400).json({message: "roomCode, gameType, numRounds, and usersNeeded are required"});
+    }
+    if (trackRoles !== undefined && typeof trackRoles !== "boolean") {
+      return res.status(400).json({ message: "trackRoles must be a boolean" });
     }
 
     const parsedRounds = Number(numRounds);
@@ -62,13 +65,13 @@ router.post('/', async (req, res) => {
     }
 
     const sql = `
-      INSERT INTO rooms ("roomCode", "gameType", "numRounds", "usersNeeded", "modelType", "isTest", "folderId", "promptSnapshot", "passReasoning", "testScript")
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      RETURNING  "roomCode", "gameType", "numRounds", "usersNeeded", "modelType", "createdAt", "isTest", "folderId", "passReasoning", "testScript";
+      INSERT INTO rooms ("roomCode", "gameType", "numRounds", "usersNeeded", "modelType", "isTest", "trackRoles", "folderId", "promptSnapshot", "passReasoning", "testScript")
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      RETURNING  "roomCode", "gameType", "numRounds", "usersNeeded", "modelType", "createdAt", "isTest", "trackRoles", "folderId", "passReasoning", "testScript";
     `;
 
     const promptSnapshot = isTest ? promptSnapshotFor(gameType) : null;
-    const result = await db.query(sql, [roomCode, gameType, numRounds, usersNeeded, finalModelType, !!isTest, folderId ?? null, promptSnapshot, false, isTest && testScript ? String(testScript) : null]);
+    const result = await db.query(sql, [roomCode, gameType, numRounds, usersNeeded, finalModelType, !!isTest, trackRoles === true && !isTest, folderId ?? null, promptSnapshot, false, isTest && testScript ? String(testScript) : null]);
     await syncFolderRooms([result.rows[0].folderId]);
 
     return res.status(201).json(result.rows[0]);
@@ -725,7 +728,7 @@ router.patch("/:roomCode/users/:userId/role", async (req, res) => {
     client = await db.connect();
     await client.query("BEGIN");
     const roomResult = await client.query(
-      'SELECT "isTest" FROM rooms WHERE "roomCode" = $1 FOR UPDATE',
+      'SELECT "isTest", "trackRoles" FROM rooms WHERE "roomCode" = $1 FOR UPDATE',
       [roomCode]
     );
     if (roomResult.rowCount === 0) {
@@ -744,7 +747,7 @@ router.patch("/:roomCode/users/:userId/role", async (req, res) => {
     const previousRole = userResult.rows[0].role;
     if (previousRole === 0) {
       await client.query('UPDATE users SET role = $1 WHERE "userId" = $2', [role, userId]);
-      if (!roomResult.rows[0].isTest) {
+      if (!roomResult.rows[0].isTest && roomResult.rows[0].trackRoles) {
         const globalResult = await client.query(
           "UPDATE global_role_counts SET count = count + 1 WHERE role = $1",
           [role]

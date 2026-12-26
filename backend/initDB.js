@@ -134,6 +134,7 @@ async function init() {
       practice BOOLEAN NOT NULL DEFAULT FALSE,
       "practiceData" JSONB NOT NULL DEFAULT '{}'::jsonb,
       "isTest" BOOLEAN NOT NULL DEFAULT FALSE,
+      "trackRoles" BOOLEAN NOT NULL DEFAULT FALSE,
       "folderId" INTEGER REFERENCES room_folders(id) ON DELETE SET NULL,
       tons_needed INTEGER NOT NULL DEFAULT 20,
       "promptSnapshot" JSONB,
@@ -157,6 +158,10 @@ async function init() {
   await db.query(`
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS "isTest" BOOLEAN NOT NULL DEFAULT FALSE
+  `);
+  await db.query(`
+    ALTER TABLE rooms
+    ADD COLUMN IF NOT EXISTS "trackRoles" BOOLEAN NOT NULL DEFAULT FALSE
   `);
   // Which room_folders folder the room is filed in (see Room Folders Table above).
   await db.query(`

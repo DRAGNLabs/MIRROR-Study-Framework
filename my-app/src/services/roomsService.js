@@ -1,7 +1,7 @@
 import { API_BASE } from "../config.js";
 
 // creates new room in rooms table
-export async function sendRoom(roomCode, gameType, numRounds, usersNeeded, modelType, isTest=false, folderId=null, testScript=null){
+export async function sendRoom(roomCode, gameType, numRounds, usersNeeded, modelType, isTest=false, folderId=null, testScript=null, trackRoles=false){
   const res = await fetch(`${API_BASE}/rooms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -12,6 +12,7 @@ export async function sendRoom(roomCode, gameType, numRounds, usersNeeded, model
       usersNeeded: Number(usersNeeded),
       ...(modelType ? { modelType } : {}),
       isTest: !!isTest,
+      trackRoles: !!trackRoles,
       folderId: folderId ?? null,
       testScript: testScript || null
     }), //do we need the Number() function, idk

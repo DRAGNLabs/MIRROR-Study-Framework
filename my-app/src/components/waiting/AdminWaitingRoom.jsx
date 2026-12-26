@@ -37,7 +37,7 @@ export default function RoomManagement() {
       const roomData = await getRoom(roomCode);
       const game = games.find(g => g.id === roomData.gameType);
       const gameRoles = game?.roles ?? [];
-      await assignRoles(users, gameRoles);
+      await assignRoles(users, gameRoles, roomData.trackRoles);
       const userIds = users.map(u => u.userId);
       await updateUserIds(userIds, roomCode);
       socket.emit("navigate-users", { roomCode, status: "instructions" });
@@ -52,11 +52,11 @@ export default function RoomManagement() {
     }
   }
 
-  async function assignRoles(usersInRoom, gameRoles) {
+  async function assignRoles(usersInRoom, gameRoles, trackRoles) {
     if (!Array.isArray(gameRoles) || gameRoles.length === 0) {
       throw new Error("Game has no roles");
     }
-    if (usersInRoom.length < 5) {
+    if (trackRoles && usersInRoom.length < 5) {
       const roleCounts = await getGlobalRoleCountsSorted();
       const roles = roleCounts.columns
         .filter(({ role }) => gameRoles.some(gameRole => Number(gameRole.id) === role))

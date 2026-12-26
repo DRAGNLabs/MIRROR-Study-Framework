@@ -20,7 +20,7 @@
 
 | Method | Path | Description | Body |
 | ------ | ---- | ----------- | ---- |
-| POST | /api/rooms/ | Creates a new room, parameters are specified by Admin when creating room in Admin.jsx, except numRounds which is in game file and roomCode | { roomCode, gameType, numRounds, usersNeeded, modelType } |
+| POST | /api/rooms/ | Creates a new room, parameters are specified by Admin when creating room in Admin.jsx, except numRounds which is in game file and roomCode | { roomCode, gameType, numRounds, usersNeeded, modelType, trackRoles } |
 | PATCH | /api/rooms/:roomCode/userIds | Updates userIds and started to True, used when Admin directs users to instructions page | { userIds } |
 | PATCH | /api/rooms/:roomCode/started | Updates started to true when admin clicks start room on Admin.jsx | None | 
 | PATCH | /api/rooms/:roomCode/llmInstructions | Updates llmInstructions each round when LLM sends them | { llmInstructions } |
@@ -38,7 +38,7 @@
 | DELETE | /api/rooms/delete/:roomCode | Deletes a room based on roomCode | None |
 | GET | /api/rooms/:roomCode | Gets room with specific roomCode | None
 | GET | /api/rooms/:roomCode/users | Gets all users that are in room (uses userIds in room table to query users table) | None |
-| PATCH | /api/rooms/:roomCode/users/:userId/role | Assigns a role and updates the global count atomically; an existing assignment is retained | { role } |
+| PATCH | /api/rooms/:roomCode/users/:userId/role | Assigns a role and, when room tracking is enabled and it is not a test room, updates the global count atomically; an existing assignment is retained | { role } |
 | PATCH | /api/rooms/:roomCode/status | Updates status for room whenever admin navigates to a new page (available values are waiting, instruction, interactions, and survey) | { status } |
 | PUT | /api/rooms/complete/:roomCode | Changes room state from incomplete to complete, honestly don't see the point of this endpoint | None |
 | PUT | /api/rooms/incomplete/:roomCode | Changes room state from incomplete to complete | None |

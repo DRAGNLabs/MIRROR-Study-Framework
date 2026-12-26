@@ -50,6 +50,7 @@ export function Admin() {
     const inputRef = useRef();
     const [newRoomCode, setNewRoomCode] = useState(null);
     const [practice, setPractice] = useState(false);
+    const [trackRoles, setTrackRoles] = useState(false);
     // Automated test bot messages: "" = each role's request text, otherwise a test script id
     const [testScripts, setTestScripts] = useState([]);
     const [testScriptId, setTestScriptId] = useState("");
@@ -211,7 +212,7 @@ export function Admin() {
         try {
             const folderId = isTestMode && testFolderId !== "" ? Number(testFolderId) : null;
             if (!isValidRoundCount(rounds)) return;
-            const response = await sendRoom(newRoomCode, selectedGame, Number(rounds), count, selectedModel, isTestMode, folderId, isTestMode ? testScriptId : null);
+            const response = await sendRoom(newRoomCode, selectedGame, Number(rounds), count, selectedModel, isTestMode, folderId, isTestMode ? testScriptId : null, trackRoles);
             const practice_response = await updateRoomPractice(practice, newRoomCode);
            
             if (isTestMode) {
@@ -231,6 +232,7 @@ export function Admin() {
             setRoomCreated(false); // what is the point of setRoomCreated?
             setIsTestMode(false);
             setPractice(false);
+            setTrackRoles(false);
             setTestScriptId("");
             // sendModel(selectedModel);
         } catch (error){
@@ -438,15 +440,15 @@ return (
           <h3 className="room-info-section">Game</h3>
           <div className="games-options">
             {games.map((game) => (
-              <label key={game.id} className="custom-radio">
+              <label key={game.id} className="custom-checkbox">
                 <input
-                  type="radio"
+                  type="checkbox"
                   name="game"
                   value={game.id}
                   checked={selectedGame === game.id}
                   onChange={() => selectGame(game)}
                 />
-                <span className="radio-mark" />
+                <span className="checkbox-mark" />
                 <span>{game.title}</span>
               </label>
             ))}
@@ -473,7 +475,10 @@ return (
             <input
               type="checkbox"
               checked={isTestMode}
-              onChange={(e) => setIsTestMode(e.target.checked)}
+              onChange={(e) => {
+                setIsTestMode(e.target.checked);
+                if (e.target.checked) setTrackRoles(false);
+              }}
             />
             <span className="checkbox-mark" />
             <span>🤖 Run as automated test</span>
@@ -522,6 +527,18 @@ return (
               </select>
             </div>
           )}
+
+          <h3 className="room-info-section">Role Tracking</h3>
+          <label className="custom-checkbox">
+            <input
+              type="checkbox"
+              checked={trackRoles}
+              disabled={isTestMode}
+              onChange={(e) => setTrackRoles(e.target.checked)}
+            />
+            <span className="checkbox-mark" />
+            <span>Keep track of roles</span>
+          </label>
 
           <h3 className="room-info-section">Model</h3>
           <div className="model-select">

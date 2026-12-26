@@ -5,10 +5,11 @@ Below are descriptions of the tables and what is stored in them.
 ## **Global role counts**
 
 `global_role_counts` stores one row per role (1–5). Each count starts at zero
-when the table is first created and increases for new human assignments across
-rooms. Existing assignments are not backfilled, automated test rooms are
-excluded, and deleting a room does not reset these totals. Role counts are
-global; rooms do not store separate role counters.
+when the table is first created and increases for new human assignments in
+rooms where `trackRoles` is enabled. Existing assignments are not backfilled,
+automated test rooms and rooms without tracking enabled are excluded, and
+deleting a room does not reset these totals. Role counts are global; rooms do
+not store separate role counters.
 
 ## **Users**     
 
@@ -28,6 +29,7 @@ global; rooms do not store separate role counters.
 | "gameType" | INTEGER | For fetching the gameFile that has the game type Admin specified when creating the room |
 | "numRounds" | INTEGER | Also specified in gameFile, keeps track of how many resousrce allocation rounds users go through. |
 | "usersNeeded" | INTEGER | Users needed for a Admin to start game, specified by Admin when creating room | 
+| "trackRoles" | BOOLEAN DEFAULT false | When enabled, human role assignments in this room update the shared global role totals |
 | "modelType" | TEXT | Model type specified by Admin when creating the room (right now gpt models are available) | 
 | started | BOOLEAN | Set to 1 when Admin opens a room and allows users to join room | 
 | "userIds" | jsonb [] | When Admin moves to instructions it saves all the userIds that are currently in the room, any user that joined in waiting room and left before game started won't be tracked here |
